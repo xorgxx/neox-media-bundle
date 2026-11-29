@@ -29,6 +29,9 @@ class Media
 
 Le champ `file` n'est pas persisté par Doctrine.
 
+La propriété `size` conserve la taille en octets attendue par Vich. `sizeInMb`
+est synchronisée automatiquement et persistée en Mo décimaux.
+
 `updatedAt` est modifié lors de l'affectation d'un nouveau fichier afin que Doctrine détecte le changement.
 
 [← Upload](11-upload.md) · [LiipImagine →](13-liip-imagine.md)

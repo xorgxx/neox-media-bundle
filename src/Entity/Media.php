@@ -47,6 +47,9 @@ class Media
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
     private ?int $size = null;
 
+    #[ORM\Column(type: Types::FLOAT, nullable: true)]
+    private ?float $sizeInMb = null;
+
     #[ORM\Column(enumType: MediaType::class)]
     private MediaType $type = MediaType::OTHER;
 
@@ -154,7 +157,14 @@ class Media
     public function getMimeType(): ?string { return $this->mimeType; }
     public function setMimeType(?string $v): self { $this->mimeType = $v; return $this; }
     public function getSize(): ?int { return $this->size; }
-    public function setSize(?int $v): self { $this->size = $v; return $this; }
+    public function setSize(?int $v): self
+    {
+        $this->size = $v;
+        $this->sizeInMb = $v === null ? null : $v / 1_000_000;
+
+        return $this;
+    }
+    public function getSizeInMb(): ?float { return $this->sizeInMb; }
     public function getType(): MediaType { return $this->type; }
     public function setType(MediaType $v): self { $this->type = $v; return $this; }
     public function getSource(): MediaSource { return $this->source; }

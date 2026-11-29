@@ -14,7 +14,8 @@ Main fields:
 | `filename` | Vich-managed filename |
 | `originalName` | original name |
 | `mimeType` | MIME type |
-| `size` | size |
+| `size` | size in bytes (Vich source value) |
+| `sizeInMb` | persisted size in decimal MB (1 MB = 1,000,000 bytes) |
 | `url` | external URL if applicable |
 | `embedUrl` | embed URL |
 | `storageKey` | remote storage key |

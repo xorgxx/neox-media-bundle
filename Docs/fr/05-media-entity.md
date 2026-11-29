@@ -14,7 +14,8 @@ Principaux champs :
 | `filename` | nom du fichier géré par Vich |
 | `originalName` | nom original |
 | `mimeType` | type MIME |
-| `size` | taille |
+| `size` | taille en octets (valeur source Vich) |
+| `sizeInMb` | taille persistée en Mo décimaux (1 Mo = 1 000 000 octets) |
 | `url` | URL externe éventuelle |
 | `embedUrl` | URL d'intégration |
 | `storageKey` | clé d'un stockage distant |
