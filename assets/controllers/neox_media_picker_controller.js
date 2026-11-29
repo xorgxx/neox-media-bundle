@@ -343,11 +343,14 @@ export default class extends Controller {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'neox-media-dialog-cancel';
-        button.textContent = 'Synchroniser les médias HLS';
+        button.className += ' neox-media-dialog-sync-hls';
+        button.setAttribute('aria-label', 'Synchroniser les médias HLS');
+        button.title = 'Synchroniser les médias HLS';
+        button.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg>';
         button.addEventListener('click', async () => {
             button.disabled = true;
-            const label = button.textContent;
-            button.textContent = 'Synchronisation…';
+            button.setAttribute('aria-busy', 'true');
+            button.classList.add('is-syncing');
             try {
                 const endpoint = this.urlValue.replace(/\/picker\/?$/, '/sync-hls');
                 const response = await fetch(endpoint, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
@@ -356,11 +359,16 @@ export default class extends Controller {
                 const search = body.querySelector('[data-neox-media-library-target="search"]')?.value || '';
                 const type = body.querySelector('select[data-action]')?.value || '';
                 this._loadPickerGrid(grid, overlay, search, type);
-                button.textContent = 'Médias HLS synchronisés';
+                button.title = 'Médias HLS synchronisés';
             } catch (error) {
-                button.textContent = error.message || 'Échec de la synchronisation';
+                button.title = error.message || 'Échec de la synchronisation';
             } finally {
-                setTimeout(() => { button.textContent = label; button.disabled = false; }, 2500);
+                setTimeout(() => {
+                    button.title = 'Synchroniser les médias HLS';
+                    button.disabled = false;
+                    button.removeAttribute('aria-busy');
+                    button.classList.remove('is-syncing');
+                }, 2500);
             }
         });
         tools.appendChild(button);
