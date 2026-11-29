@@ -88,6 +88,7 @@ final class MediaFileSynchronizer
     }
 
     /** Import completed HLS manifests and attach each playlist to its source video. */
+    /** @return array{imported: int, skipped: int} */
     public function synchronizeHls(string $root): array
     {
         if (!is_dir($root)) {

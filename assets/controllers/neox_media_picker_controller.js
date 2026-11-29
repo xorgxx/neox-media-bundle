@@ -315,6 +315,7 @@ export default class extends Controller {
         const selectedMedia = { ids: new Set(), items: new Map() };
 
         this._bindPickerEvents(body, grid, overlay, searchInput, filterSelect, selectedMedia);
+        this._addHlsSyncButton(body, grid, overlay);
 
         this._gridPromise.then(() => {
             if (this._gridData) {
@@ -333,6 +334,36 @@ export default class extends Controller {
         dialog.showModal();
 
         setTimeout(() => searchInput?.focus(), 50);
+    }
+
+    _addHlsSyncButton(body, grid, overlay) {
+        const tools = body.querySelector('.neox-media-picker-tools');
+        if (!tools) return;
+
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'neox-media-dialog-cancel';
+        button.textContent = 'Synchroniser les médias HLS';
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            const label = button.textContent;
+            button.textContent = 'Synchronisation…';
+            try {
+                const endpoint = this.urlValue.replace(/\/picker\/?$/, '/sync-hls');
+                const response = await fetch(endpoint, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                if (!response.ok) throw new Error('Échec de la synchronisation HLS.');
+                if (overlay) overlay.hidden = false;
+                const search = body.querySelector('[data-neox-media-library-target="search"]')?.value || '';
+                const type = body.querySelector('select[data-action]')?.value || '';
+                this._loadPickerGrid(grid, overlay, search, type);
+                button.textContent = 'Médias HLS synchronisés';
+            } catch (error) {
+                button.textContent = error.message || 'Échec de la synchronisation';
+            } finally {
+                setTimeout(() => { button.textContent = label; button.disabled = false; }, 2500);
+            }
+        });
+        tools.appendChild(button);
     }
 
     _buildDialog() {
