@@ -120,7 +120,10 @@ final class MediaFileSynchronizer
             $name = basename($relative);
             $playlist = null;
             foreach ($this->em->getRepository(Media::class)->findBy(['filename' => $name]) as $existing) {
-                if ($existing->getStorageDir() === $dir) { $playlist = $existing; break; }
+                if ($existing->getStorageDir() === $dir) {
+                    $playlist = $existing;
+                    break;
+                }
             }
             if ($playlist === null) {
                 $playlist = (new Media())->setFilename($name)->setOriginalName($name)->setStorageDir($dir)
