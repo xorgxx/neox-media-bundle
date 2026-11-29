@@ -103,7 +103,7 @@ final class MediaFileSynchronizer
         }
 
         $imported = $skipped = 0;
-        $iterator = new \\RecursiveIteratorIterator(new \\RecursiveDirectoryIterator($root, \\FilesystemIterator::SKIP_DOTS));
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
         foreach ($iterator as $file) {
             if (!$file->isFile() || strtolower($file->getExtension()) !== 'm3u8') {
                 continue;
@@ -114,7 +114,7 @@ final class MediaFileSynchronizer
                 ++$skipped;
                 continue;
             }
-            $relative = str_replace('\\\\', '/', substr($file->getPathname(), strlen(rtrim($root, DIRECTORY_SEPARATOR)) + 1));
+            $relative = str_replace('\\', '/', substr($file->getPathname(), strlen(rtrim($root, DIRECTORY_SEPARATOR)) + 1));
             $dir = 'home/'.dirname($relative);
             $name = basename($relative);
             $playlist = null;
