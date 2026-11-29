@@ -174,7 +174,7 @@ final class MediaFileSynchronizer
     private function readCompletedHls(string $manifestPath, string $root): array
     {
         $metadata = $this->hlsMetadataReader->read($manifestPath, $root);
-        if ($metadata === [] || !isset($metadata['variants']) || !is_array($metadata['variants']) || $metadata['variants'] === []) {
+        if ($metadata === [] || !isset($metadata['variants']) || $metadata['variants'] === []) {
             return [];
         }
 
@@ -185,8 +185,8 @@ final class MediaFileSynchronizer
         }
 
         foreach ($metadata['variants'] as $variant) {
-            $uri = $variant['uri'] ?? null;
-            if (!is_string($uri) || $uri === '' || str_contains($uri, '?') || str_contains($uri, '#') || str_starts_with($uri, '/')) {
+            $uri = $variant['uri'];
+            if ($uri === '' || str_contains($uri, '?') || str_contains($uri, '#') || str_starts_with($uri, '/')) {
                 return [];
             }
             $playlistPath = realpath($manifestDir.DIRECTORY_SEPARATOR.$uri);
