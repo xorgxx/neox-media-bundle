@@ -35,6 +35,13 @@ qualities/resolutions, codecs, container, and duration when the playlists
 provide that information. These values populate `width`, `height`, `duration`,
 and `metadata.hls`; they are not guessed from the media segments.
 
+The **Synchronize HLS media** button imports completed `master.m3u8` playlists.
+It checks that each rendition playlist has an end marker and that its segments
+exist, then links the manifest to the matching video entry
+(`metadata.source_media_id`). The source video also receives the HLS details and
+manifest path in `metadata.hls.manifest`. Folders that do not map uniquely to a
+video filename are skipped.
+
 ### HLS preview
 
 In the standalone inspector, a `.m3u8` playlist is rendered in a video player.

@@ -87,7 +87,7 @@ final class MediaFileSynchronizer
         return ['imported' => $imported, 'skipped' => $skipped];
     }
 
-    /** Import completed HLS manifests and attach each playlist to its source video. */
+    /** Import completed HLS master playlists and link them to their source videos. */
     /** @return array{imported: int, skipped: int} */
     public function synchronizeHls(string $root): array
     {
@@ -98,23 +98,32 @@ final class MediaFileSynchronizer
         $videos = $this->em->getRepository(Media::class)->findBy(['type' => MediaType::VIDEO]);
         $byIdentifier = [];
         foreach ($videos as $video) {
-            $byIdentifier[(string) $video->getId()] = $video;
-            $byIdentifier[strtolower(pathinfo((string) $video->getFilename(), PATHINFO_FILENAME))] = $video;
-            $byIdentifier[strtolower(pathinfo((string) $video->getOriginalName(), PATHINFO_FILENAME))] = $video;
+            foreach ([
+                (string) $video->getId(),
+                pathinfo((string) $video->getFilename(), PATHINFO_FILENAME),
+                pathinfo((string) $video->getOriginalName(), PATHINFO_FILENAME),
+            ] as $identifier) {
+                $identifier = $this->normalizeHlsIdentifier($identifier);
+                if ($identifier !== '') {
+                    $byIdentifier[$identifier][$video->getId() ?? spl_object_id($video)] = $video;
+                }
+            }
         }
 
         $imported = $skipped = 0;
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
         foreach ($iterator as $file) {
-            if (!$file->isFile() || strtolower($file->getExtension()) !== 'm3u8') {
+            if (!$file->isFile() || $file->getFilename() !== 'master.m3u8') {
                 continue;
             }
             $folder = basename(dirname($file->getPathname()));
-            $source = $byIdentifier[strtolower($folder)] ?? null;
-            if ($source === null || $this->hlsMetadataReader->read($file->getPathname(), $root) === []) {
+            $matches = $byIdentifier[$this->normalizeHlsIdentifier($folder)] ?? [];
+            $hlsMetadata = $this->readCompletedHls($file->getPathname(), $root);
+            if (count($matches) !== 1 || $hlsMetadata === []) {
                 ++$skipped;
                 continue;
             }
+            $source = array_values($matches)[0];
             $relative = str_replace('\\', '/', substr($file->getPathname(), strlen(rtrim($root, DIRECTORY_SEPARATOR)) + 1));
             $dir = 'home/'.dirname($relative);
             $name = basename($relative);
@@ -135,11 +144,72 @@ final class MediaFileSynchronizer
             $metadata['source_media_id'] = $source->getId();
             $playlist->setMetadata($metadata)->setSize($file->getSize());
             $this->applyHlsMetadata($playlist, $file->getPathname(), $root);
+
+            // Keep a reverse link on the source so callers can discover its
+            // HLS rendition without scanning the media library for manifests.
+            $sourceMetadata = $source->getMetadata();
+            $hlsMetadata['manifest'] = ['storageDir' => $dir, 'filename' => $name];
+            if (($sourceMetadata['hls'] ?? null) !== $hlsMetadata) {
+                $sourceMetadata['hls'] = $hlsMetadata;
+                $source->setMetadata($sourceMetadata);
+            }
             ++$imported;
         }
         $this->em->flush();
 
         return ['imported' => $imported, 'skipped' => $skipped];
+    }
+
+    private function normalizeHlsIdentifier(string $identifier): string
+    {
+        return strtolower(trim(preg_replace('/[^A-Za-z0-9._-]+/', '_', $identifier) ?? '', '._'));
+    }
+
+    /**
+     * A master is complete only after every referenced rendition playlist has
+     * an end marker and every referenced segment is present on disk.
+     *
+     * @return array<string, mixed>
+     */
+    private function readCompletedHls(string $manifestPath, string $root): array
+    {
+        $metadata = $this->hlsMetadataReader->read($manifestPath, $root);
+        if ($metadata === [] || !isset($metadata['variants']) || !is_array($metadata['variants']) || $metadata['variants'] === []) {
+            return [];
+        }
+
+        $rootPath = realpath($root);
+        $manifestDir = realpath(dirname($manifestPath));
+        if ($rootPath === false || $manifestDir === false) {
+            return [];
+        }
+
+        foreach ($metadata['variants'] as $variant) {
+            $uri = $variant['uri'] ?? null;
+            if (!is_string($uri) || $uri === '' || str_contains($uri, '?') || str_contains($uri, '#') || str_starts_with($uri, '/')) {
+                return [];
+            }
+            $playlistPath = realpath($manifestDir.DIRECTORY_SEPARATOR.$uri);
+            if ($playlistPath === false || !str_starts_with($playlistPath, rtrim($rootPath, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR) || !is_file($playlistPath)) {
+                return [];
+            }
+            $lines = @file($playlistPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+            if ($lines === false || !in_array('#EXT-X-ENDLIST', $lines, true)) {
+                return [];
+            }
+            foreach ($lines as $line) {
+                $line = trim($line);
+                if ($line === '' || str_starts_with($line, '#')) {
+                    continue;
+                }
+                $segmentPath = realpath(dirname($playlistPath).DIRECTORY_SEPARATOR.$line);
+                if ($segmentPath === false || !str_starts_with($segmentPath, rtrim($rootPath, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR) || !is_file($segmentPath)) {
+                    return [];
+                }
+            }
+        }
+
+        return $metadata;
     }
 
     private function applyHlsMetadata(Media $media, string $manifestPath, string $root): bool

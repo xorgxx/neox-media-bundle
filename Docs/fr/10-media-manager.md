@@ -36,6 +36,14 @@ informations figurent dans les playlists. Ces valeurs alimentent les champs
 `width`, `height`, `duration` et `metadata.hls` ; elles ne sont pas estimées
 depuis les segments.
 
+Le bouton **Synchroniser les médias HLS** importe les playlists maîtres
+`master.m3u8` terminées. Il vérifie que les playlists de qualité portent leur
+marqueur de fin et que leurs segments existent, puis rattache le manifeste à
+l'entrée vidéo correspondante (`metadata.source_media_id`). La vidéo source
+reçoit aussi les informations HLS et le chemin du manifeste dans
+`metadata.hls.manifest`. Les dossiers dont le nom ne correspond pas de façon
+unique au nom de fichier vidéo sont ignorés.
+
 ### Prévisualisation HLS
 
 Dans l'inspecteur standalone, une playlist `.m3u8` est rendue dans un lecteur
