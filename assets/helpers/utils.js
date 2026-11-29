@@ -24,9 +24,10 @@ export function escapeHtml(str) {
 }
 
 export function formatFileSize(bytes) {
-    if (!bytes) return '';
-    const units = ['o', 'Ko', 'Mo', 'Go'];
-    let size = bytes, index = 0;
+    const value = Number(bytes);
+    if (bytes === null || bytes === undefined || !Number.isFinite(value) || value < 0) return '';
+    const units = ['o', 'Kio', 'Mio', 'Gio', 'Tio', 'Pio', 'Eio'];
+    let size = value, index = 0;
     while (size >= 1024 && index < units.length - 1) {
         size /= 1024;
         index++;

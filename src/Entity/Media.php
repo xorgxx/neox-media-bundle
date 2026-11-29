@@ -44,7 +44,7 @@ class Media
     #[ORM\Column(length: 100, nullable: true)]
     private ?string $mimeType = null;
 
-    #[ORM\Column(nullable: true)]
+    #[ORM\Column(type: Types::BIGINT, nullable: true)]
     private ?int $size = null;
 
     #[ORM\Column(enumType: MediaType::class)]
