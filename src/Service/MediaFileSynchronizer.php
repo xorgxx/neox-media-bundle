@@ -87,6 +87,57 @@ final class MediaFileSynchronizer
         return ['imported' => $imported, 'skipped' => $skipped];
     }
 
+    /** Import completed HLS manifests and attach each playlist to its source video. */
+    public function synchronizeHls(string $root): array
+    {
+        if (!is_dir($root)) {
+            return ['imported' => 0, 'skipped' => 0];
+        }
+
+        $videos = $this->em->getRepository(Media::class)->findBy(['type' => MediaType::VIDEO]);
+        $byIdentifier = [];
+        foreach ($videos as $video) {
+            $byIdentifier[(string) $video->getId()] = $video;
+            $byIdentifier[strtolower(pathinfo((string) $video->getFilename(), PATHINFO_FILENAME))] = $video;
+            $byIdentifier[strtolower(pathinfo((string) $video->getOriginalName(), PATHINFO_FILENAME))] = $video;
+        }
+
+        $imported = $skipped = 0;
+        $iterator = new \\RecursiveIteratorIterator(new \\RecursiveDirectoryIterator($root, \\FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            if (!$file->isFile() || strtolower($file->getExtension()) !== 'm3u8') {
+                continue;
+            }
+            $folder = basename(dirname($file->getPathname()));
+            $source = $byIdentifier[strtolower($folder)] ?? null;
+            if ($source === null || $this->hlsMetadataReader->read($file->getPathname(), $root) === []) {
+                ++$skipped;
+                continue;
+            }
+            $relative = str_replace('\\\\', '/', substr($file->getPathname(), strlen(rtrim($root, DIRECTORY_SEPARATOR)) + 1));
+            $dir = 'home/'.dirname($relative);
+            $name = basename($relative);
+            $playlist = null;
+            foreach ($this->em->getRepository(Media::class)->findBy(['filename' => $name]) as $existing) {
+                if ($existing->getStorageDir() === $dir) { $playlist = $existing; break; }
+            }
+            if ($playlist === null) {
+                $playlist = (new Media())->setFilename($name)->setOriginalName($name)->setStorageDir($dir)
+                    ->setSource(MediaSource::FILE)->setType(MediaType::VIDEO)->setStatus(MediaStatus::READY)
+                    ->setMimeType('application/vnd.apple.mpegurl')->setTitle($source->getTitle() ?? $source->getOriginalName());
+                $this->em->persist($playlist);
+            }
+            $metadata = $playlist->getMetadata();
+            $metadata['source_media_id'] = $source->getId();
+            $playlist->setMetadata($metadata)->setSize($file->getSize());
+            $this->applyHlsMetadata($playlist, $file->getPathname(), $root);
+            ++$imported;
+        }
+        $this->em->flush();
+
+        return ['imported' => $imported, 'skipped' => $skipped];
+    }
+
     private function applyHlsMetadata(Media $media, string $manifestPath, string $root): bool
     {
         $hls = $this->hlsMetadataReader->read($manifestPath, $root);

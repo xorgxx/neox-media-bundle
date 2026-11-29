@@ -291,6 +291,14 @@ final class MediaManagerController extends AbstractController
         return $this->json($synchronizer->synchronize($projectDir.'/public/uploads/media'));
     }
 
+    #[Route('/sync-hls', name: 'sync_hls', methods: ['POST'])]
+    public function syncHls(MediaFileSynchronizer $synchronizer, #[Autowire('%kernel.project_dir%')] string $projectDir): JsonResponse
+    {
+        $this->checkAccess();
+
+        return $this->json($synchronizer->synchronizeHls($projectDir.'/public/uploads/media'));
+    }
+
     #[Route('/{id}', name: 'show', requirements: ['id' => '\d+'], methods: ['GET'], priority: 10)]
     public function show(Media $media, MediaUrlGenerator $urls): JsonResponse
     {

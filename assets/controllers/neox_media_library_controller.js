@@ -14,6 +14,7 @@ export default class extends Controller {
         directoriesUrl: String,
         directoryCreateUrl: String,
         syncFilesUrl: String,
+        syncHlsUrl: String,
         updateUrl: String,
         deleteUrl: String,
         bulkDeleteUrl: String,
@@ -354,6 +355,11 @@ export default class extends Controller {
 
     async syncFiles() {
         const response = await fetch(this.syncFilesUrlValue, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        if (response.ok) this.load();
+    }
+
+    async syncHls() {
+        const response = await fetch(this.syncHlsUrlValue, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
         if (response.ok) this.load();
     }
 
