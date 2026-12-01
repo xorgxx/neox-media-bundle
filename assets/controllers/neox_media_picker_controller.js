@@ -180,6 +180,7 @@ export default class extends Controller {
     static targets = ['value', 'label', 'preview', 'zone', 'empty', 'loader', 'loaderText', 'fileInput', 'count', 'countText', 'removeAllBtn'];
     static values = {
         url: String,
+        syncHlsUrl: String,
         uploadUrl: String,
         embedUrl: String,
         multiple: { type: Boolean, default: false },
@@ -352,8 +353,7 @@ export default class extends Controller {
             button.setAttribute('aria-busy', 'true');
             button.classList.add('is-syncing');
             try {
-                const endpoint = this.urlValue.replace(/\/picker\/?$/, '/sync-hls');
-                const response = await fetch(endpoint, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                const response = await fetch(this.syncHlsUrlValue, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
                 if (!response.ok) throw new Error('Échec de la synchronisation HLS.');
                 if (overlay) overlay.hidden = false;
                 const search = body.querySelector('[data-neox-media-library-target="search"]')?.value || '';
