@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use Neox\MediaBundle\Entity\Media;
 use Neox\MediaBundle\Enum\MediaType;
+use Neox\MediaBundle\Enum\MediaSource;
 use Neox\MediaBundle\Service\HlsPlaylistMetadataReader;
 use Neox\MediaBundle\Service\MediaFileSynchronizer;
 use PHPUnit\Framework\TestCase;
@@ -92,6 +93,50 @@ final class MediaFileSynchronizerHlsTest extends TestCase
             ->synchronizeHls($this->root);
 
         self::assertSame(['imported' => 0, 'skipped' => 1], $result);
+    }
+
+    public function testSynchronizationRemovesMissingSourceAndItsHlsFilesWithoutTouchingOtherVideo(): void
+    {
+        mkdir($this->root.'/home/videos', 0777, true);
+        mkdir($this->root.'/hls/deleted/720p', 0777, true);
+        mkdir($this->root.'/hls/kept/720p', 0777, true);
+        file_put_contents($this->root.'/home/videos/kept.mp4', 'video');
+        file_put_contents($this->root.'/hls/deleted/master.m3u8', 'playlist');
+        file_put_contents($this->root.'/hls/deleted/720p/segment.ts', 'segment');
+        file_put_contents($this->root.'/hls/kept/master.m3u8', 'playlist');
+        file_put_contents($this->root.'/hls/kept/720p/segment.ts', 'segment');
+
+        $deletedSource = (new Media())->setFilename('deleted.mp4')->setSource(MediaSource::FILE);
+        $keptSource = (new Media())->setFilename('kept.mp4')->setStorageDir('home/videos')->setSource(MediaSource::FILE);
+        $deletedPlaylist = (new Media())->setFilename('master.m3u8')->setStorageDir('home/hls/deleted')
+            ->setSource(MediaSource::FILE)->setMetadata(['source_media_id' => 101]);
+        $keptPlaylist = (new Media())->setFilename('master.m3u8')->setStorageDir('home/hls/kept')
+            ->setSource(MediaSource::FILE)->setMetadata(['source_media_id' => 202]);
+        $this->setMediaId($deletedSource, 101);
+        $this->setMediaId($keptSource, 202);
+        $deletedSource->setMetadata(['hls' => ['manifest' => ['storageDir' => 'home/hls/deleted', 'filename' => 'master.m3u8']]]);
+
+        $repository = $this->createMock(EntityRepository::class);
+        $repository->expects(self::once())->method('findAll')->willReturn([$deletedSource, $keptSource, $deletedPlaylist, $keptPlaylist]);
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->expects(self::once())->method('getRepository')->with(Media::class)->willReturn($repository);
+        $removed = [];
+        $entityManager->expects(self::exactly(2))->method('remove')->willReturnCallback(
+            static function (Media $media) use (&$removed): void { $removed[] = $media; },
+        );
+        $entityManager->expects(self::never())->method('persist');
+        $entityManager->expects(self::once())->method('flush');
+
+        $result = (new MediaFileSynchronizer($entityManager, new HlsPlaylistMetadataReader()))->synchronize($this->root);
+
+        self::assertSame(['imported' => 3, 'skipped' => 2, 'deleted' => 2], $result);
+        self::assertSame([$deletedSource, $deletedPlaylist], $removed);
+        self::assertNotContains($keptSource, $removed, 'An existing source media must never be removed.');
+        self::assertNotContains($keptPlaylist, $removed, 'HLS media belonging to an existing source must never be removed.');
+        self::assertDirectoryDoesNotExist($this->root.'/hls/deleted');
+        self::assertFileExists($this->root.'/hls/kept/master.m3u8');
+        self::assertFileExists($this->root.'/hls/kept/720p/segment.ts');
+        self::assertDirectoryExists($this->root.'/hls/kept');
     }
 
     private function writeCompleteHls(): void

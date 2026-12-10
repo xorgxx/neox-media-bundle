@@ -19,18 +19,20 @@ final class MediaFileSynchronizer
     ) {
     }
 
-    /** @return array{imported:int, skipped:int} */
+    /** @return array{imported:int, skipped:int, deleted:int} */
     public function synchronize(string $root): array
     {
         $imported = 0;
         $skipped = 0;
         if (!is_dir($root)) {
-            return ['imported' => 0, 'skipped' => 0];
+            return ['imported' => 0, 'skipped' => 0, 'deleted' => 0];
         }
         $known = [];
-        foreach ($this->em->getRepository(Media::class)->findAll() as $existing) {
+        $allMedia = $this->em->getRepository(Media::class)->findAll();
+        foreach ($allMedia as $existing) {
             $known[($existing->getStorageDir() ?? '').'/'.$existing->getFilename()] = $existing;
         }
+        $present = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
         foreach ($iterator as $file) {
             if (!$file->isFile() || in_array(strtolower($file->getExtension()), ['ts', 'm4s'], true)) {
@@ -44,6 +46,7 @@ final class MediaFileSynchronizer
                 : ($dir === '.' ? 'home' : 'home/'.trim($dir, '/'));
             $name = basename($relative);
             $key = $dir.'/'.$name;
+            $present[$key] = true;
             $isHls = strtolower($file->getExtension()) === 'm3u8';
             if (isset($known[$key])) {
                 $media = $known[$key];
@@ -82,9 +85,67 @@ final class MediaFileSynchronizer
             $known[$key] = $media;
             ++$imported;
         }
+
+        $removedSources = [];
+        foreach ($allMedia as $media) {
+            if ($media->getSource() !== MediaSource::FILE || $media->getFilename() === null) {
+                continue;
+            }
+            $key = ($media->getStorageDir() ?? '').'/'.$media->getFilename();
+            if (isset($present[$key])) {
+                continue;
+            }
+
+            $this->em->remove($media);
+            $removedSources[$media->getId() ?? spl_object_id($media)] = $media;
+        }
+        $deleted = count($removedSources);
+
+        if ($removedSources !== []) {
+            foreach ($allMedia as $media) {
+                $sourceId = $media->getMetadata()['source_media_id'] ?? null;
+                if (!isset($removedSources[$sourceId])) {
+                    continue;
+                }
+
+                $this->em->remove($media);
+                ++$deleted;
+            }
+
+            foreach ($removedSources as $source) {
+                $manifest = $source->getMetadata()['hls']['manifest'] ?? null;
+                if (!is_array($manifest) || !is_string($manifest['storageDir'] ?? null)) {
+                    continue;
+                }
+
+                $this->removeHlsDirectory($root, $manifest['storageDir']);
+            }
+        }
         $this->em->flush();
 
-        return ['imported' => $imported, 'skipped' => $skipped];
+        return ['imported' => $imported, 'skipped' => $skipped, 'deleted' => $deleted];
+    }
+
+    private function removeHlsDirectory(string $root, string $storageDir): void
+    {
+        $rootPath = realpath($root);
+        if ($rootPath === false || !str_starts_with($storageDir, 'home/')) {
+            return;
+        }
+
+        $directory = realpath($rootPath.DIRECTORY_SEPARATOR.substr($storageDir, strlen('home/')));
+        if ($directory === false || !str_starts_with($directory, $rootPath.DIRECTORY_SEPARATOR) || !is_dir($directory)) {
+            return;
+        }
+
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($iterator as $entry) {
+            $entry->isDir() ? @rmdir($entry->getPathname()) : @unlink($entry->getPathname());
+        }
+        @rmdir($directory);
     }
 
     /** Import completed HLS master playlists and link them to their source videos. */

@@ -32,7 +32,7 @@ test('standalone Synchroniser click posts to the explicit sync-files URL and ref
     let refreshes = 0;
     controller.load = () => { refreshes++; };
     const requests = [];
-    globalThis.fetch = async (...args) => { requests.push(args); return { ok: true }; };
+    globalThis.fetch = async (...args) => { requests.push(args); return { ok: true, json: async () => ({ imported: 1, deleted: 2, skipped: 3 }) }; };
 
     await controller.syncFiles();
 

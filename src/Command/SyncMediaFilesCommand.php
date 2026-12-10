@@ -21,7 +21,7 @@ final class SyncMediaFilesCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $result = $this->synchronizer->synchronize($this->projectDir.'/public/uploads/media');
-        $output->writeln(sprintf('Imported: %d; skipped: %d', $result['imported'], $result['skipped']));
+        $output->writeln(sprintf('Imported: %d; deleted: %d; skipped: %d', $result['imported'], $result['deleted'], $result['skipped']));
 
         return Command::SUCCESS;
     }

@@ -355,7 +355,13 @@ export default class extends Controller {
 
     async syncFiles() {
         const response = await fetch(this.syncFilesUrlValue, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-        if (response.ok) this.load();
+        if (!response.ok) {
+            swalToast('error', 'Échec de la synchronisation des médias.');
+            return;
+        }
+        const result = await response.json();
+        swalToast('success', `Synchronisation terminée : ${result.imported ?? 0} importé(s), ${result.deleted ?? 0} supprimé(s), ${result.skipped ?? 0} ignoré(s).`);
+        this.load();
     }
 
     async syncHls() {

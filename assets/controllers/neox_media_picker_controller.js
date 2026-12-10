@@ -780,9 +780,8 @@ export default class extends Controller {
         if (!this.hasPreviewTarget) return;
         const ids = String(idsStr).split(',').map(id => parseInt(id.trim())).filter(Boolean);
 
-        this._updateCount(ids.length);
-
         if (ids.length === 0) {
+            this._updateCount(0);
             this.previewTarget.hidden = true;
             this.previewTarget.innerHTML = '';
             if (this.hasEmptyTarget) this.emptyTarget.hidden = false;
@@ -819,6 +818,13 @@ export default class extends Controller {
             const card = this._buildPreviewCard(id, media);
             this.previewTarget.appendChild(card);
         }
+
+        const selectedNames = ids
+            .map(id => allItems.find(media => media.id === id))
+            .filter(Boolean)
+            .map(media => media.originalName || media.name || media.filename)
+            .filter(Boolean);
+        this._updateCount(ids.length, selectedNames);
 
         this._hideLoader();
     }
@@ -903,11 +909,14 @@ export default class extends Controller {
         return card;
     }
 
-    _updateCount(count) {
+    _updateCount(count, filenames = []) {
         if (this.hasCountTextTarget) {
             this.countTextTarget.textContent = count === 0
                 ? 'Aucun fichier sélectionné'
+                : count === 1 && filenames[0]
+                    ? filenames[0]
                 : `${count} fichier${count > 1 ? 's' : ''} sélectionné${count > 1 ? 's' : ''}`;
+            this.countTextTarget.title = count === 1 && filenames[0] ? filenames[0] : '';
         }
         if (this.hasRemoveAllBtnTarget) {
             this.removeAllBtnTarget.hidden = count === 0;
