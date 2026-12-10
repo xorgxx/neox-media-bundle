@@ -87,7 +87,11 @@ final class MediaFileSynchronizer
         }
 
         $removedSources = [];
+        $mediaById = [];
         foreach ($allMedia as $media) {
+            if ($media->getId() !== null) {
+                $mediaById[$media->getId()] = $media;
+            }
             if ($media->getSource() !== MediaSource::FILE || $media->getFilename() === null) {
                 continue;
             }
@@ -103,13 +107,22 @@ final class MediaFileSynchronizer
 
         if ($removedSources !== []) {
             foreach ($allMedia as $media) {
+                if (isset($removedSources[$media->getId() ?? spl_object_id($media)])) {
+                    continue;
+                }
                 $sourceId = $media->getMetadata()['source_media_id'] ?? null;
-                if (!isset($removedSources[$sourceId])) {
+                if (!is_int($sourceId)) {
+                    continue;
+                }
+                if (!isset($removedSources[$sourceId]) && isset($mediaById[$sourceId])) {
                     continue;
                 }
 
                 $this->em->remove($media);
                 ++$deleted;
+                if (is_string($media->getStorageDir())) {
+                    $this->removeHlsDirectory($root, $media->getStorageDir());
+                }
             }
 
             foreach ($removedSources as $source) {
@@ -119,6 +132,24 @@ final class MediaFileSynchronizer
                 }
 
                 $this->removeHlsDirectory($root, $manifest['storageDir']);
+            }
+        }
+
+        // Also remove stale HLS records whose source was already removed from
+        // the database before this synchronization and therefore cannot be
+        // found in $removedSources.
+        foreach ($allMedia as $media) {
+            if (isset($removedSources[$media->getId() ?? spl_object_id($media)])) {
+                continue;
+            }
+            $sourceId = $media->getMetadata()['source_media_id'] ?? null;
+            if (!is_int($sourceId) || isset($mediaById[$sourceId])) {
+                continue;
+            }
+            $this->em->remove($media);
+            ++$deleted;
+            if (is_string($media->getStorageDir())) {
+                $this->removeHlsDirectory($root, $media->getStorageDir());
             }
         }
         $this->em->flush();

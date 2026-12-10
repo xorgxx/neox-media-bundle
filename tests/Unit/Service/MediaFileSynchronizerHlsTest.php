@@ -139,6 +139,27 @@ final class MediaFileSynchronizerHlsTest extends TestCase
         self::assertDirectoryExists($this->root.'/hls/kept');
     }
 
+    public function testSynchronizationRemovesHlsFolderWhoseSourceWasAlreadyDeletedFromDatabase(): void
+    {
+        mkdir($this->root.'/hls/orphan/720p', 0777, true);
+        file_put_contents($this->root.'/hls/orphan/master.m3u8', 'playlist');
+        file_put_contents($this->root.'/hls/orphan/720p/segment.ts', 'segment');
+        $orphanPlaylist = (new Media())->setFilename('master.m3u8')->setStorageDir('home/hls/orphan')
+            ->setSource(MediaSource::FILE)->setMetadata(['source_media_id' => 999]);
+
+        $repository = $this->createMock(EntityRepository::class);
+        $repository->expects(self::once())->method('findAll')->willReturn([$orphanPlaylist]);
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('getRepository')->with(Media::class)->willReturn($repository);
+        $entityManager->expects(self::once())->method('remove')->with($orphanPlaylist);
+        $entityManager->expects(self::once())->method('flush');
+
+        $result = (new MediaFileSynchronizer($entityManager, new HlsPlaylistMetadataReader()))->synchronize($this->root);
+
+        self::assertSame(['imported' => 1, 'skipped' => 1, 'deleted' => 1], $result);
+        self::assertDirectoryDoesNotExist($this->root.'/hls/orphan');
+    }
+
     private function writeCompleteHls(): void
     {
         file_put_contents(
