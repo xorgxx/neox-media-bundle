@@ -152,9 +152,54 @@ final class MediaFileSynchronizer
                 $this->removeHlsDirectory($root, $media->getStorageDir());
             }
         }
+        $deleted += $this->removeOrphanHlsDirectories($root, $allMedia, $removedSources);
         $this->em->flush();
 
         return ['imported' => $imported, 'skipped' => $skipped, 'deleted' => $deleted];
+    }
+
+    /** @param list<Media> $allMedia
+     * @param array<int, Media> $removedSources
+     */
+    private function removeOrphanHlsDirectories(string $root, array $allMedia, array $removedSources): int
+    {
+        $hlsRoot = realpath($root.DIRECTORY_SEPARATOR.'hls');
+        if ($hlsRoot === false || !is_dir($hlsRoot)) {
+            return 0;
+        }
+
+        $activeIdentifiers = [];
+        foreach ($allMedia as $media) {
+            if ($media->getType() !== MediaType::VIDEO || isset($removedSources[$media->getId() ?? spl_object_id($media)])) {
+                continue;
+            }
+            $activeIdentifiers[] = $this->normalizeHlsIdentifier((string) $media->getId());
+            $activeIdentifiers[] = $this->normalizeHlsIdentifier(pathinfo((string) $media->getFilename(), PATHINFO_FILENAME));
+            $activeIdentifiers[] = $this->normalizeHlsIdentifier(pathinfo((string) $media->getOriginalName(), PATHINFO_FILENAME));
+        }
+        $activeIdentifiers = array_values(array_filter(array_unique($activeIdentifiers)));
+
+        $deleted = 0;
+        foreach (new \DirectoryIterator($hlsRoot) as $entry) {
+            if (!$entry->isDir() || $entry->isDot()) {
+                continue;
+            }
+            $dirName = $this->normalizeHlsIdentifier($entry->getFilename());
+            $belongsToActiveVideo = false;
+            foreach ($activeIdentifiers as $identifier) {
+                if ($dirName === $identifier || str_starts_with($dirName, $identifier.'-')) {
+                    $belongsToActiveVideo = true;
+                    break;
+                }
+            }
+            if ($belongsToActiveVideo || !is_file($entry->getPathname().DIRECTORY_SEPARATOR.'master.m3u8')) {
+                continue;
+            }
+
+            $this->removeHlsDirectory($root, 'home/hls/'.$entry->getFilename());
+        }
+
+        return $deleted;
     }
 
     private function removeHlsDirectory(string $root, string $storageDir): void

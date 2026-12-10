@@ -107,7 +107,7 @@ final class MediaFileSynchronizerHlsTest extends TestCase
         file_put_contents($this->root.'/hls/kept/720p/segment.ts', 'segment');
 
         $deletedSource = (new Media())->setFilename('deleted.mp4')->setSource(MediaSource::FILE);
-        $keptSource = (new Media())->setFilename('kept.mp4')->setStorageDir('home/videos')->setSource(MediaSource::FILE);
+        $keptSource = (new Media())->setFilename('kept.mp4')->setStorageDir('home/videos')->setSource(MediaSource::FILE)->setType(MediaType::VIDEO);
         $deletedPlaylist = (new Media())->setFilename('master.m3u8')->setStorageDir('home/hls/deleted')
             ->setSource(MediaSource::FILE)->setMetadata(['source_media_id' => 101]);
         $keptPlaylist = (new Media())->setFilename('master.m3u8')->setStorageDir('home/hls/kept')
